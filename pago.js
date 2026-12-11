@@ -1,8 +1,16 @@
-let planSeleccionado = 'diario';
+﻿let planSeleccionado = 'diario';
 let nombrePlan = 'Diario';
 let ultimaEntrada = null;
 let registroRapido = false;
 let lookupTimer = null;
+let lookupSequence = 0;
+let datosAutocompletadosPara = '';
+
+function normalizarPlacaPago(value) {
+    return parkingDB.normalizePlate
+        ? parkingDB.normalizePlate(value)
+        : String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 function uiAlert(titulo, mensaje, icono = '⚠️') {
     return new Promise(resolve => {
@@ -38,7 +46,7 @@ function cambiarTipoUsuario() {
     document.getElementById('group-programa').classList.toggle('hidden', type !== 'estudiante');
     document.getElementById('group-trabajador').classList.toggle('hidden', type !== 'trabajador_universidad');
 }
-function mostrarAvisoDatosRecuperados(entry) {
+function mostrarAvisoDatosRecuperados(entry, faltantes = []) {
     let notice = document.getElementById('datos-recuperados-aviso');
     if (!notice) {
         notice = document.createElement('div');
@@ -46,7 +54,17 @@ function mostrarAvisoDatosRecuperados(entry) {
         notice.style.cssText = 'padding:12px;margin:10px 0;border-left:4px solid #15803D;background:#F0FDF4;color:#166534;border-radius:8px;font-weight:600;';
         document.getElementById('placa').closest('.form-group').after(notice);
     }
-    notice.textContent = `Datos recuperados para ${entry.nombre}. Solo se solicita nuevamente la placa.`;
+    if (faltantes.length) {
+        notice.style.borderLeftColor = '#D97706';
+        notice.style.background = '#FFFBEB';
+        notice.style.color = '#92400E';
+        notice.textContent = `Datos recuperados para ${entry.nombre || entry.name || 'la placa'}. Completa los campos faltantes: ${faltantes.join(', ')}.`;
+    } else {
+        notice.style.borderLeftColor = '#15803D';
+        notice.style.background = '#F0FDF4';
+        notice.style.color = '#166534';
+        notice.textContent = `Datos recuperados para ${entry.nombre || entry.name || 'el usuario'}. Solo se solicita nuevamente la placa.`;
+    }
     notice.classList.remove('hidden');
 }
 
@@ -60,21 +78,118 @@ function alternarCamposRegistroRapido(rapido) {
 }
 
 async function buscarDatosPorPlaca() {
-    const value = document.getElementById('placa')?.value.trim().toUpperCase().replace(/[- ]/g, '');
+    const sequence = ++lookupSequence;
+    const value = normalizarPlacaPago(document.getElementById('placa')?.value);
+    const resumenPlacaEl = document.getElementById('resumen-placa');
+    if (resumenPlacaEl) resumenPlacaEl.textContent = value || '—';
     if (!value || value.length < 5) return;
-    const entry = await parkingDB.latestByPlate(value);
-    if (!entry) { alternarCamposRegistroRapido(false); return; }
-    document.getElementById('nombre').value = entry.nombre || '';
-    document.getElementById('cedula').value = entry.cedula || '';
-    document.getElementById('telefono').value = entry.telefono || '';
-    document.getElementById('correo').value = entry.correo || '';
+
+    let entry = await parkingDB.latestByPlate(value);
+
+    // Búsqueda en servicios/clientes locales para pagos antiguos que todavía
+    // no tengan una estancia asociada en el navegador.
+    if (!entry) {
+        try {
+            const servicios = await parkingDB.all('servicios');
+            const servicio = servicios.find(item => normalizarPlacaPago(item.placa) === value);
+            if (servicio) {
+                const clientes = await parkingDB.all('clientes');
+                const cliente = clientes.find(item => item.id === servicio.cliente_id) || {};
+                entry = { ...cliente, ...servicio, placa: value };
+            }
+        } catch (e) {}
+    }
+
+    // Búsqueda en clientes locales si no se encontró en estancias/servicios.
+    if (!entry) {
+        try {
+            const clientes = await parkingDB.all('clientes');
+            const cliente = clientes.find(c => normalizarPlacaPago(c.placa) === value);
+            if (cliente) entry = cliente;
+        } catch(e) {}
+    }
+
+    // Búsqueda remota en Supabase como respaldo (estancias o pagos)
+    if (!entry && navigator.onLine && typeof db !== 'undefined') {
+        try {
+            const respuesta = await Promise.race([
+                (async () => {
+                    const variantes = [value, `${value.slice(0, 3)}-${value.slice(3)}`];
+                    for (const tabla of ['parqueadero_estancias', 'estancias']) {
+                        for (const placa of variantes) {
+                            try {
+                                const { data } = await db.from(tabla).select('*').ilike('placa', placa).order('entrada_at', { ascending: false }).limit(1);
+                                if (data?.length) return data[0];
+                            } catch (errorTabla) { console.warn(`No se pudo consultar ${tabla}:`, errorTabla.message || errorTabla); }
+                        }
+                    }
+                    for (const placa of variantes) {
+                        try {
+                            const { data } = await db.from('pagos').select('*').ilike('placa', placa).order('fecha_inicio', { ascending: false }).limit(1);
+                            if (data?.length) return data[0];
+                        } catch (errorPagos) { console.warn('No se pudo consultar pagos:', errorPagos.message || errorPagos); }
+                    }
+                    return null;
+                })(),
+                new Promise(resolve => setTimeout(() => resolve(null), 5000))
+            ]);
+            if (respuesta) entry = respuesta;
+        } catch (e) {
+            console.warn('Consulta en Supabase no disponible:', e);
+        }
+    }
+
+    // Evitar que una consulta lenta de una placa anterior sobrescriba la
+    // información de la placa que el usuario acaba de escribir.
+    if (sequence !== lookupSequence) return;
+
+    if (!entry) {
+        if (datosAutocompletadosPara && datosAutocompletadosPara !== value) {
+            ['nombre', 'cedula', 'telefono', 'correo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+            datosAutocompletadosPara = '';
+        }
+        alternarCamposRegistroRapido(false);
+        const aviso = document.getElementById('datos-recuperados-aviso');
+        if (aviso) aviso.classList.add('hidden');
+        return;
+    }
+
+    // Registros antiguos pueden venir de fuentes que usaban "email" en vez
+    // de "correo". Normalizamos ambos nombres antes de validar el formulario.
+    const datosRecuperados = {
+        nombre: entry.nombre || entry.name || '',
+        cedula: entry.cedula || entry.documento || '',
+        telefono: entry.telefono || entry.phone || '',
+        correo: entry.correo || entry.email || ''
+    };
+    document.getElementById('nombre').value = datosRecuperados.nombre;
+    document.getElementById('cedula').value = datosRecuperados.cedula;
+    document.getElementById('telefono').value = datosRecuperados.telefono;
+    document.getElementById('correo').value = datosRecuperados.correo;
     document.getElementById('tipo-usuario').value = entry.tipo_usuario || 'particular';
     document.getElementById('programa-academico').value = entry.programa_academico || '';
     document.getElementById('area-trabajo').value = entry.area_trabajo || '';
     document.getElementById('cargo').value = entry.cargo || '';
     cambiarTipoUsuario();
-    alternarCamposRegistroRapido(true);
-    mostrarAvisoDatosRecuperados(entry);
+    datosAutocompletadosPara = value;
+    const placaRec = document.getElementById('placa-recurrente');
+    if (placaRec) {
+        placaRec.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                registrarReingresoPorPlaca();
+            }
+        });
+    }
+    const etiquetas = { nombre: 'nombre', cedula: 'cédula', correo: 'correo electrónico' };
+    const faltantes = ['nombre', 'cedula', 'correo']
+        .filter(campo => !datosRecuperados[campo])
+        .map(campo => etiquetas[campo]);
+
+    // Solo ocultamos el formulario cuando los datos obligatorios están
+    // completos. Si falta alguno, el usuario debe poder diligenciarlo.
+    alternarCamposRegistroRapido(faltantes.length === 0);
+    mostrarAvisoDatosRecuperados(entry, faltantes);
     const service = (await parkingDB.activeServices(value))[0];
     if (service && ['diario', 'semanal', 'mensual'].includes(service.tipo_plan)) seleccionarPlan(service.tipo_plan, 0, service.tipo_plan.charAt(0).toUpperCase() + service.tipo_plan.slice(1));
 }
@@ -230,10 +345,10 @@ function showEntryTicket(result) {
 }
 
 // ===== Generación y Descarga de Comprobante Digital (Canvas PNG) =====
-function descargarComprobante() {
+async function descargarComprobante() {
     const c = window._datosComprobante;
     if (!c) {
-        alert('No hay datos de comprobante para descargar.');
+        await uiAlert('Sin Datos', 'No hay datos de comprobante para descargar.', '⚠️');
         return;
     }
 
@@ -408,10 +523,14 @@ async function confirmarPago() {
 async function registrarReingresoPorPlaca() {
     const input = document.getElementById('placa-recurrente');
     const placa = input.value.trim().toUpperCase().replace(/[- ]/g, '');
-    if (!placa) { await uiAlert('Placa requerida', 'Ingresa la placa para recuperar tus datos.'); return; }
+    if (!placa) { await uiAlert('Placa requerida', 'Ingresa la placa para recuperar tus datos.', '⚠️'); return; }
     document.getElementById('placa').value = placa;
     await buscarDatosPorPlaca();
-    if (!registroRapido) { await uiAlert('Placa no encontrada', 'No existe información previa. Completa el registro inicial.'); return; }
+    if (!registroRapido) {
+        await uiAlert('Datos incompletos', 'La placa fue encontrada, pero faltan datos obligatorios. Completa nombre, cédula y correo para continuar.', 'ℹ️');
+        seleccionarPlan(planSeleccionado, 0, nombrePlan);
+        return;
+    }
     await confirmarPago();
 }
 
@@ -437,8 +556,22 @@ function verMiEspacio() {
 
 document.addEventListener('DOMContentLoaded', async () => {
     await parkingDB.ready();
-    if (parkingDB.isOnline()) await parkingDB.syncNow();
+    // No bloquear la apertura del pago esperando a Supabase. El flujo ANPR
+    // debe poder recuperar la placa y los datos guardados localmente aunque
+    // el servidor remoto esté temporalmente fuera de servicio.
+    const syncPromise = parkingDB.isOnline()
+        ? parkingDB.syncNow().catch(error => console.warn('Sincronización del pago pendiente:', error))
+        : Promise.resolve();
     cambiarTipoUsuario();
+    const placaRec = document.getElementById('placa-recurrente');
+    if (placaRec) {
+        placaRec.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                registrarReingresoPorPlaca();
+            }
+        });
+    }
     document.getElementById('placa').addEventListener('input', () => {
         clearTimeout(lookupTimer);
         lookupTimer = setTimeout(buscarDatosPorPlaca, 250);
@@ -451,6 +584,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     const plan = params.get('plan');
     if (plan && ['diario', 'semanal', 'mensual'].includes(plan)) seleccionarPlan(plan, 0, plan.charAt(0).toUpperCase() + plan.slice(1));
+    syncPromise.catch(() => {});
 /* Legacy online payment initializer retained for reference during migration.
 // Auto-select plan y placa desde URL y cargar tarifas
 document.addEventListener('DOMContentLoaded', async () => {

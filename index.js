@@ -1,6 +1,7 @@
-// index.js - Autenticación Real con Supabase (Tabla usuarios)
+﻿// index.js - Autenticación Real con Supabase (Tabla usuarios)
 
 document.addEventListener('DOMContentLoaded', () => {
+    limpiarSesionLocal();
     // Referencias a los botones de abrir modal
     const btnLoginHero = document.getElementById('btn-login-hero');
     const btnRegisterHero = document.getElementById('btn-register-hero');
@@ -80,25 +81,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 btnSubmit.textContent = 'Ingresar';
 
                 if (error || !user) {
-                    alert('❌ Correo o contraseña incorrectos.');
+                    await uiAlert('Acceso Denegado', 'Correo o contraseña incorrectos.', '❌');
                     return;
                 }
 
                 // Guardar sesión
-                localStorage.setItem('unimeta_session', JSON.stringify(user));
+                guardarSesionLocal(user);
                 closeModal();
 
                 if (user.rol === 'admin') {
-                    alert(`🔑 Bienvenido Administrador: ${user.nombre}`);
+                    await uiAlert('Bienvenido', `Bienvenido Administrador: ${user.nombre}`, '🔑');
                     window.location.href = 'admin.html';
                 } else {
-                    alert(`✅ ¡Bienvenido, ${user.nombre}!`);
+                    await uiAlert('Bienvenido', `¡Bienvenido, ${user.nombre}!`, '✅');
                     window.location.href = 'pago.html';
                 }
             } catch (err) {
                 btnSubmit.disabled = false;
                 btnSubmit.textContent = 'Ingresar';
-                alert('Error al conectar con el servidor: ' + err.message);
+                await uiAlert('Error de Conexión', 'Error al conectar con el servidor: ' + err.message, '❌');
             }
         });
     }
@@ -134,18 +135,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 btnSubmit.textContent = 'Crear Cuenta';
 
                 if (error) {
-                    alert('❌ Error al registrar: ' + (error.message.includes('unique') ? 'La cédula o correo ya se encuentran registrados.' : error.message));
+                    await uiAlert('Error al Registrar', (error.message.includes('unique') ? 'La cédula o correo ya se encuentran registrados.' : error.message), '❌');
                     return;
                 }
 
-                localStorage.setItem('unimeta_session', JSON.stringify(data));
-                alert(`🎉 ¡Cuenta creada con éxito! Bienvenido, ${nombre}`);
+                guardarSesionLocal(data);
+                await uiAlert('¡Cuenta Creada!', `¡Bienvenido al sistema, ${nombre}! Tu cuenta ha sido creada exitosamente.`, '🎉');
                 closeModal();
                 window.location.href = 'pago.html';
             } catch (err) {
                 btnSubmit.disabled = false;
                 btnSubmit.textContent = 'Crear Cuenta';
-                alert('Error al procesar registro: ' + err.message);
+                await uiAlert('Error', 'Error al procesar registro: ' + err.message, '❌');
             }
         });
     }
@@ -165,16 +166,12 @@ async function cargarDisponibilidadLive() {
     if (!textEl) return;
 
     try {
-        const ahora = new Date().toISOString();
-        const { data, error } = await db
-            .from('checkins')
-            .select('espacio_numero')
-            .gt('auto_liberar_a', ahora)
-            .is('fecha_salida', null);
-
-        if (error) throw error;
-
-        const ocupados = Array.isArray(data) ? data.length : 0;
+        await parkingDB.ready();
+        if (parkingDB.isOnline()) await parkingDB.syncNow();
+        const estancias = await parkingDB.all('estancias');
+        const ocupados = new Set(estancias
+            .filter(item => !item.salida_at && item.espacio_numero)
+            .map(item => Number(item.espacio_numero))).size;
         const total = 33;
         const libres = Math.max(0, total - ocupados);
 
@@ -193,6 +190,26 @@ async function cargarDisponibilidadLive() {
         if (textEl) {
             textEl.innerHTML = `<strong>33</strong> espacios disponibles en total`;
         }
+    }
+}
+
+function guardarSesionLocal(user) {
+    if (!user) return;
+    const { password, ...sesionSegura } = user;
+    localStorage.setItem('unimeta_session', JSON.stringify(sesionSegura));
+}
+
+function limpiarSesionLocal() {
+    const raw = localStorage.getItem('unimeta_session');
+    if (!raw) return;
+    try {
+        const sesion = JSON.parse(raw);
+        if (sesion && Object.prototype.hasOwnProperty.call(sesion, 'password')) {
+            delete sesion.password;
+            localStorage.setItem('unimeta_session', JSON.stringify(sesion));
+        }
+    } catch {
+        localStorage.removeItem('unimeta_session');
     }
 }
 
@@ -224,4 +241,36 @@ async function cargarTarifasLanding() {
     } catch (err) {
         console.warn('Tarifas por defecto usadas:', err);
     }
+}
+
+
+// ===== UI Dialogs =====
+function uiAlert(titulo, mensaje, icono) {
+    if (icono === undefined) icono = '⚠️';
+    return new Promise(function(resolve) {
+        var overlay = document.getElementById('custom-dialog-overlay');
+        if (!overlay) { window.alert(titulo + '\n\n' + mensaje); resolve(); return; }
+        document.getElementById('custom-dialog-title').textContent = titulo;
+        document.getElementById('custom-dialog-msg').textContent = mensaje;
+        document.getElementById('custom-dialog-icon').textContent = icono;
+        var actions = document.getElementById('custom-dialog-actions');
+        actions.innerHTML = '<button class="custom-dialog-btn custom-dialog-btn-primary" id="btn-dialog-ok">Aceptar</button>';
+        overlay.classList.remove('hidden');
+        document.getElementById('btn-dialog-ok').onclick = function() { overlay.classList.add('hidden'); resolve(); };
+    });
+}
+function uiConfirm(titulo, mensaje, icono) {
+    if (icono === undefined) icono = '?';
+    return new Promise(function(resolve) {
+        var overlay = document.getElementById('custom-dialog-overlay');
+        if (!overlay) { resolve(window.confirm(titulo + '\n\n' + mensaje)); return; }
+        document.getElementById('custom-dialog-title').textContent = titulo;
+        document.getElementById('custom-dialog-msg').textContent = mensaje;
+        document.getElementById('custom-dialog-icon').textContent = icono;
+        var actions = document.getElementById('custom-dialog-actions');
+        actions.innerHTML = '<button class="custom-dialog-btn custom-dialog-btn-secondary" id="btn-dialog-cancel">Cancelar</button><button class="custom-dialog-btn custom-dialog-btn-primary" id="btn-dialog-ok">Aceptar</button>';
+        overlay.classList.remove('hidden');
+        document.getElementById('btn-dialog-ok').onclick = function() { overlay.classList.add('hidden'); resolve(true); };
+        document.getElementById('btn-dialog-cancel').onclick = function() { overlay.classList.add('hidden'); resolve(false); };
+    });
 }

@@ -1,4 +1,4 @@
-const planNombres = { diario: 'Día', semanal: 'Semana', mensual: 'Mes', exento: 'Exento' };
+﻿const planNombres = { diario: 'Día', semanal: 'Semana', mensual: 'Mes', exento: 'Exento' };
 const planNombresAdmin = { diario: 'Diario', semanal: 'Semanal', mensual: 'Mensual', exento: 'Exento' };
 
 // Formatear hora
@@ -212,7 +212,7 @@ document.querySelector('.btn-search').addEventListener('click', async function (
 document.querySelector('.btn-lookup').addEventListener('click', async function () {
     const placa = document.getElementById('lookup-placa').value.trim().toUpperCase();
     if (!placa) {
-        alert('Ingresa una placa para consultar.');
+        await uiAlert('Placa Requerida', 'Ingresa una placa para consultar.', '⚠️');
         return;
     }
 
@@ -1391,7 +1391,7 @@ function abrirModalEspacio(numero, checkin) {
 async function liberarEspacio() {
     if (!espacioSeleccionado?.id) return;
     if (!(await uiConfirm('Registrar salida', 'Se cerrará la estancia y se calculará el cobro diario.', '🚪'))) return;
-    const method = prompt('Método de pago', 'efectivo') || 'efectivo';
+    const method = 'efectivo';
     try { const result = await parkingDB.closeEntry(espacioSeleccionado.id, method); await uiAlert('Salida registrada', `Ticket ${result.ticket}. Total: $${result.charge.toLocaleString('es-CO')}`, '✅'); cerrarModal(); await cargarMapaAdmin(); await cargarRegistros(); }
     catch (error) { await uiAlert('Error', error.message, '❌'); }
 }

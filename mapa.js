@@ -1,21 +1,48 @@
-const TOTAL_ESPACIOS = 33;
+﻿const TOTAL_ESPACIOS = 33;
 let estanciasMapa = {};
 let miCheckin = null;
 let tempInterval = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
     await parkingDB.ready();
-    if (parkingDB.isOnline()) await parkingDB.syncNow();
+    // La plaza y el ticket deben poder mostrarse con los datos locales aunque
+    // Supabase no responda. La sincronización remota se ejecuta en segundo
+    // plano para no bloquear el mapa ni el botón "Ver mi espacio".
+    const syncPromise = parkingDB.isOnline()
+        ? parkingDB.syncNow().catch(error => console.warn('Sincronización del mapa pendiente:', error))
+        : Promise.resolve();
     actualizarIndicadorJornada();
     document.getElementById('checkin-placa')?.addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
     document.getElementById('tooltip-cerrar')?.addEventListener('click', cerrarTooltip);
     await cargarDatos();
     const params = new URLSearchParams(location.search);
+    const placaParam = (params.get('placa') || '').trim().toUpperCase().replace(/[- ]/g, '');
     const ticket = params.get('ticket');
     if (ticket) {
         const entry = (await parkingDB.all('estancias')).find(x => x.ticket_entrada === ticket);
-        if (entry) { miCheckin = entry; mostrarPanelCheckin(entry); }
+        if (entry) {
+            miCheckin = entry;
+            // Se vuelve a renderizar para que la plaza aparezca como "Tu espacio"
+            // y no solamente como una plaza ocupada genérica.
+            await cargarDatos();
+            mostrarPanelCheckin(entry);
+            document.querySelector(`.espacio[data-numero="${entry.espacio_numero}"]`)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     }
+
+    if (placaParam) {
+        const input = document.getElementById('checkin-placa');
+        if (input) input.value = placaParam;
+
+        // ANPR envía la placa directamente al mapa. El check-in se consulta
+        // con IndexedDB/local-first y no depende de la respuesta de Supabase.
+        await realizarCheckin();
+    }
+
+    // Si la sincronización remota termina después, actualizamos la ocupación
+    // sin perder la selección local del usuario.
+    syncPromise.then(() => cargarDatos()).catch(() => {});
 
     /* Legacy session restoration from the old Supabase check-in model.
     // Restaurar temporizador desde sessionStorage (sobrevive recarga)
@@ -375,15 +402,21 @@ function renderExitTicket(result) {
 
 async function registrarSalidaMiEspacio() {
     if (!miCheckin) { mostrarResultado('No hay una entrada abierta para esta sesión.', 'warning'); return; }
-    if (!confirm(`¿Confirmas la salida de ${miCheckin.placa}? El cobro se realizará ahora.`)) return;
-    const method = prompt('Método de pago: efectivo, tarjeta, transferencia', 'efectivo') || 'efectivo';
+    const ok = await uiConfirm('Confirmar Salida', `¿Confirmas la salida de ${miCheckin.placa}? El cobro se realizará ahora.`, '🚪');
+    if (!ok) return;
     try {
-        const result = await parkingDB.closeEntry(miCheckin.id, method.toLowerCase());
+        const method = 'efectivo';
+        const result = await parkingDB.closeEntry(miCheckin.id, method);
         renderExitTicket(result);
+        const placaSalida = miCheckin.placa;
         miCheckin = null;
         document.getElementById('panel-reserva').classList.add('hidden');
         await cargarDatos();
-    } catch (error) { mostrarResultado(error.message || 'No se pudo registrar la salida.', 'error'); }
+        await uiAlert('Salida Registrada', `Salida exitosa para ${placaSalida}. Total a pagar: $${Number(result.charge).toLocaleString('es-CO')} COP`, '✅');
+    } catch (error) {
+        console.error('Error al registrar salida:', error);
+        mostrarResultado(error.message || 'No se pudo registrar la salida.', 'error');
+    }
 }
 
 function imprimirTicketSalida() {

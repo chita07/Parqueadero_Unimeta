@@ -1,4 +1,4 @@
-* {
+﻿* {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
@@ -724,3 +724,49 @@ footer p {
 .auth-switch span:hover {
     text-decoration: underline;
 }
+
+/* ===== Custom Dialog Modal ===== */
+.custom-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    backdrop-filter: blur(4px);
+}
+.custom-dialog-overlay.hidden { display: none; }
+.custom-dialog {
+    background: white;
+    border-radius: 16px;
+    padding: 32px 28px 24px;
+    max-width: 420px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    animation: dialogIn 0.25s ease;
+}
+@keyframes dialogIn {
+    from { opacity: 0; transform: scale(0.9) translateY(-10px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+.custom-dialog-icon { font-size: 42px; margin-bottom: 12px; }
+.custom-dialog-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 8px; }
+.custom-dialog-msg { font-size: 14px; color: #64748b; margin-bottom: 20px; line-height: 1.5; }
+.custom-dialog-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.custom-dialog-btn {
+    padding: 10px 24px;
+    border-radius: 8px;
+    border: none;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    min-width: 100px;
+}
+.custom-dialog-btn-primary { background: #E30614; color: white; }
+.custom-dialog-btn-primary:hover { background: #c00512; transform: translateY(-1px); }
+.custom-dialog-btn-secondary { background: #f1f5f9; color: #374151; border: 1px solid #e2e8f0; }
+.custom-dialog-btn-secondary:hover { background: #e2e8f0; }

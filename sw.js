@@ -1,8 +1,8 @@
-const CACHE_NAME = 'uniparking-shell-v2';
+const CACHE_NAME = 'uniparking-shell-v6';
 const SHELL = [
-    './', './index.html', './pago.html', './mapa.html', './admin.html', './cesion.html', './anpr.html',
-    './db.js', './parking-db.js', './index.js', './pago.js', './mapa.js', './admin.js', './cesion.js', './anpr.js',
-    './index.css', './pago.css', './mapa.css', './admin.css', './cesion.css', './anpr.css'
+    './', './index.html', './pago.html', './mapa.html', './admin.html', './cesion.html', './anpr.html', './monitor.html',
+    './db.js', './parking-db.js', './index.js', './pago.js', './mapa.js', './admin.js', './cesion.js', './anpr.js', './monitor.js',
+    './index.css', './pago.css', './mapa.css', './admin.css', './cesion.css', './anpr.css', './monitor.css'
 ];
 
 self.addEventListener('install', event => {

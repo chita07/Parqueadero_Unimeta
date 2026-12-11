@@ -11,6 +11,18 @@ document.addEventListener('DOMContentLoaded', () => {
     activarCamara();
     cargarHistorial();
 
+    // La interfaz debe dejar claro que el motor principal es Groq Vision.
+    const heroText = document.querySelector('.anpr-hero p');
+    if (heroText) heroText.textContent = 'Prototipo de control de acceso vehicular asistido por IA multimodal (Groq Vision) y OCR local de respaldo.';
+    const processButton = document.getElementById('btn-procesar');
+    if (processButton) processButton.textContent = 'Extraer placa con IA';
+    const processingTitle = document.querySelector('#ocr-procesando h3');
+    if (processingTitle) processingTitle.textContent = 'Procesando imagen con IA...';
+    const processingText = document.querySelector('#ocr-procesando p');
+    if (processingText) processingText.textContent = 'Consultando Groq Vision; Tesseract.js se utiliza como respaldo local.';
+    const debugTitle = document.querySelector('#debug-visual-box h4');
+    if (debugTitle) debugTitle.textContent = 'Depuración visual — Recortes y filtros de respaldo';
+
     // Drag & Drop events para la zona de archivos
     const dropZone = document.getElementById('drop-zone');
     if (dropZone) {
@@ -488,6 +500,7 @@ function extraerPlacaColombiana(textoOCR) {
     // 1. Extraer tokens alfanuméricos
     const tokens = (raw.match(/[A-Z0-9]+/g) || []).filter(t => t.length > 0);
     const candidatos = [];
+    const palabrasRuido = new Set(['COL', 'THE', 'AND', 'NUM', 'LET', 'TW']);
 
     // Formatos válidos:
     // Moto clásica: 3 letras + 2 números (ej: XYQ73)
@@ -498,12 +511,20 @@ function extraerPlacaColombiana(textoOCR) {
     const regexEstandar = /^[A-Z]{3}[0-9]{3}$/;
 
     // 1) corregirYValidar: normaliza según gramática de placas colombianas
+    function normalizarLectura(str) {
+        let valor = String(str || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (/^IN[A-Z]{2}[0-9]{2}[A-Z]$/.test(valor)) valor = 'W' + valor.slice(2);
+        return valor;
+    }
+
     function corregirYValidar(str) {
-        if (!str || str.length < 5 || str.length > 6) return null;
-        const len = str.length;
+        const original = normalizarLectura(str);
+        if (!original || original.length < 5 || original.length > 6) return null;
+        if (palabrasRuido.has(original.slice(0, 3))) return null;
+        const len = original.length;
         let cand = '';
         for (let pos = 0; pos < len; pos++) {
-            const c = str[pos];
+            const c = original[pos];
             if (pos < 3) {
                 // Primeros 3 caracteres deben ser letras
                 const lMap = {
@@ -513,15 +534,15 @@ function extraerPlacaColombiana(textoOCR) {
 
                 // Reglas heurísticas de placas troqueladas colombianas:
                 // Si en pos 0 lee '2', 'Z' o 'K' y el segundo carácter es 'W', 'Y' o 'V', casi con certeza el primero es 'X'
-                if (pos === 0 && (c === '2' || c === 'Z' || c === 'K') && str.length >= 2) {
-                    const next = str[1];
+                if (pos === 0 && (c === '2' || c === 'Z' || c === 'K') && original.length >= 2) {
+                    const next = original[1];
                     if (next === 'W' || next === 'Y' || next === 'V' || next === 'U') {
                         mapped = 'X';
                     }
                 }
                 // Si en pos 1 lee 'W' o 'V' y el primero fue 'X' o 'Z', es 'Y' (ej: XYQ)
                 if (pos === 1 && (c === 'W' || c === 'V')) {
-                    if (cand[0] === 'X' || str[0] === 'Z' || str[0] === '2' || str[0] === 'K') {
+                    if (cand[0] === 'X' || original[0] === 'Z' || original[0] === '2' || original[0] === 'K') {
                         mapped = 'Y';
                     }
                 }
@@ -546,21 +567,22 @@ function extraerPlacaColombiana(textoOCR) {
     // A) tokens individuales
     for (let t of tokens) {
         const val = corregirYValidar(t);
-        if (val) candidatos.push({ placa: val.corregido, bruto: val.bruto, score: 100 });
+        if (val) candidatos.push({ placa: val.corregido, bruto: val.bruto, score: val.corregido.length === 6 ? 140 : 100 });
     }
 
     // B) combinación de 2 tokens adyacentes
     for (let i = 0; i < tokens.length - 1; i++) {
         const combo = tokens[i] + tokens[i + 1];
         const val = corregirYValidar(combo);
-        if (val) candidatos.push({ placa: val.corregido, bruto: val.bruto, score: 90 });
+        if (val) candidatos.push({ placa: val.corregido, bruto: val.bruto, score: val.corregido.length === 6 ? 120 : 80 });
     }
 
     // C) combinación de 3 tokens
     for (let i = 0; i < tokens.length - 2; i++) {
+        if (tokens[i].length < 3 || palabrasRuido.has(tokens[i])) continue;
         const combo3 = tokens[i] + tokens[i + 1] + tokens[i + 2];
         const val = corregirYValidar(combo3);
-        if (val) candidatos.push({ placa: val.corregido, bruto: val.bruto, score: 85 });
+        if (val) candidatos.push({ placa: val.corregido, bruto: val.bruto, score: combo3.length === 6 ? 105 : 70 });
     }
 
     // D) búsqueda por subcadena en texto concatenado
@@ -570,7 +592,7 @@ function extraerPlacaColombiana(textoOCR) {
             for (let s = 0; s <= concatenado.length - len; s++) {
                 const sub = concatenado.substr(s, len);
                 const val = corregirYValidar(sub);
-                if (val) candidatos.push({ placa: val.corregido, bruto: val.bruto, score: 50 });
+                if (val) candidatos.push({ placa: val.corregido, bruto: val.bruto, score: len === 6 ? 50 : 20 });
             }
         }
     }
@@ -645,15 +667,25 @@ function votarConsenso(resultadosTorneo) {
 
 // ===== 7C. Reconocimiento por IA Multimodal (Groq Vision — Qwen 3.6 27B) =====
 async function consultarIAGroq(cropDataUrl, rawDataUrl) {
+    // En una apertura local (file://) no existe un servidor que pueda atender
+    // /api/anpr. En producción sí se usa el endpoint serverless.
+    // El modo file:// usa el servidor local de desarrollo como puente hacia
+    // Groq. Tesseract.js queda reservado para cuando la API no responda.
+
     try {
         const payload = {
-            image: rawDataUrl || cropDataUrl
+            // La placa recortada mejora mucho el OCR multimodal y evita que el
+            // modelo confunda textos de la moto, el piso o la marca.
+            image: cropDataUrl || rawDataUrl
         };
 
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 seg timeout
+        const timeoutId = setTimeout(() => controller.abort(), 30000);
 
-        const response = await fetch('/api/anpr', {
+        const apiUrl = window.ANPR_API_URL || (window.location.protocol === 'file:'
+            ? 'http://localhost:3000/api/anpr'
+            : new URL('/api/anpr', window.location.origin).href);
+        const response = await fetch(apiUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
@@ -710,6 +742,8 @@ async function procesarPlaca() {
 
     document.getElementById('ocr-progress').style.width = '30%';
     document.getElementById('ocr-progress-pct').textContent = '30%';
+
+    let worker = null;
 
     try {
         let canvasParaPreprocesar = imagenCapturada;
@@ -787,7 +821,12 @@ async function procesarPlaca() {
         const imgSharpOtsu = await preprocesarImagen(canvasParaPreprocesar, true, false, true);
 
         // Instanciar Worker con modelo LSTM de alta precisión (tessdata_best)
-        const worker = await Tesseract.createWorker('eng', 1, {
+        if (!window.Tesseract || typeof Tesseract.createWorker !== 'function') {
+            throw new Error('Tesseract.js no está disponible. Revisa la conexión o el CDN del OCR.');
+        }
+
+        // Instanciar Worker con modelo LSTM de alta precisión (tessdata_best)
+        worker = await Tesseract.createWorker('eng', 1, {
             langPath: 'https://tessdata.projectnaptha.com/4.0.0_best',
             logger: m => {
                 if (m.status && m.status.includes('loading')) {
@@ -844,6 +883,7 @@ async function procesarPlaca() {
         }
 
         await worker.terminate();
+        worker = null;
 
         document.getElementById('ocr-progress').style.width = '100%';
         document.getElementById('ocr-progress-pct').textContent = '100%';
@@ -915,6 +955,11 @@ async function procesarPlaca() {
         ocrStatus.classList.add('hidden');
         await uiAlert('Error', 'Ocurrió un fallo durante el procesamiento de la imagen.', '❌');
     } finally {
+        if (worker) {
+            try { await worker.terminate(); } catch (terminateError) {
+                console.warn('No se pudo cerrar el worker OCR:', terminateError);
+            }
+        }
         btnProcesar.disabled = false;
         btnProcesar.textContent = '⚡ Extraer Placa con OCR';
     }
@@ -922,12 +967,13 @@ async function procesarPlaca() {
 
 // ===== 9. Verificar vigencia local (con fallback remoto para históricos) =====
 async function consultarVigenciaLocal(placa) {
+    const placaNormalizada = parkingDB.normalizePlate ? parkingDB.normalizePlate(placa) : placa;
     const servicios = await parkingDB.activeServices(placa);
     const estancias = (await parkingDB.all('estancias'))
-        .filter(item => item.placa === placa)
+        .filter(item => (parkingDB.normalizePlate ? parkingDB.normalizePlate(item.placa) : item.placa) === placaNormalizada)
         .sort((a, b) => String(b.entrada_at).localeCompare(String(a.entrada_at)));
     const trabajadores = await parkingDB.all('trabajadores');
-    const trabajador = trabajadores.find(item => item.activo !== false && item.placa_autorizada && item.placa_autorizada.replace(/[- ]/g, '').toUpperCase() === placa);
+    const trabajador = trabajadores.find(item => item.activo !== false && item.placa_autorizada && (parkingDB.normalizePlate ? parkingDB.normalizePlate(item.placa_autorizada) : item.placa_autorizada) === placaNormalizada);
     const servicio = servicios[0];
     const estancia = estancias[0];
 
@@ -970,15 +1016,23 @@ async function verificarPago() {
     let pago = await consultarVigenciaLocal(placaFinal);
 
     // Compatibilidad temporal con registros históricos del esquema anterior.
-    if (!pago && navigator.onLine) {
-        const { data: pagos } = await db
-            .from('pagos')
-            .select('*')
-            .ilike('placa', placaFinal)
-            .gt('fecha_fin', new Date().toISOString())
-            .order('fecha_inicio', { ascending: false })
-            .limit(1);
-        pago = pagos?.[0] || null;
+    if (!pago && navigator.onLine && typeof db !== 'undefined') {
+        try {
+            const respuesta = await Promise.race([
+                db.from('pagos')
+                    .select('*')
+                    .ilike('placa', placaFinal)
+                    .gt('fecha_fin', new Date().toISOString())
+                    .order('fecha_inicio', { ascending: false })
+                    .limit(1),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('Tiempo de espera agotado')), 5000))
+            ]);
+            pago = respuesta.data?.[0] || null;
+        } catch (errorRemoto) {
+            // La consulta remota es únicamente un respaldo. Si falla, ANPR
+            // continúa con el resultado local y no muestra un error de conexión.
+            console.warn('Consulta remota de pago no disponible:', errorRemoto.message || errorRemoto);
+        }
     }
 
     btnVerificar.disabled = false;
@@ -1042,7 +1096,7 @@ async function verificarPago() {
                 <div class="verif-item"><strong>Referencia</strong><span>${pago.referencia || '—'}</span></div>
             </div>
             <div class="verif-actions">
-                <a href="mapa.html?placa=${encodeURIComponent(pago.placa)}" class="btn-accion-mapa">📍 Asignar Espacio en Mapa →</a>
+                <a href="mapa.html?placa=${encodeURIComponent(pago.placa)}&autocheckin=1" class="btn-accion-mapa">📍 Asignar Espacio en Mapa →</a>
             </div>
         `;
     } else {
@@ -1065,7 +1119,7 @@ async function verificarPago() {
             </div>
             <div class="verif-actions">
                 <a href="pago.html?placa=${encodeURIComponent(placaFinal)}" class="btn-accion-pago">💵 Registrar Pago Ahora →</a>
-                <a href="mapa.html?placa=${encodeURIComponent(placaFinal)}" class="btn-accion-mapa" style="background:#4b5563;">Continuar a Mapa (Check-in)</a>
+                <a href="mapa.html?placa=${encodeURIComponent(placaFinal)}&autocheckin=1" class="btn-accion-mapa" style="background:#4b5563;">Continuar a Mapa (Check-in)</a>
             </div>
         `;
     }

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Monitor de disponibilidad de plazas del parqueadero Unimeta.">
+    <title>Monitor de Plazas - Uniparking</title>
+    <link rel="stylesheet" href="monitor.css">
+</head>
+
+<body>
+    <main class="monitor-app">
+        <header class="monitor-topbar">
+            <div class="monitor-brand">
+                <img src="imagenes/logo_unimeta.png" alt="Universidad del Meta">
+                <div>
+                    <h1>Monitor de Plazas</h1>
+                    <p>Parqueadero Uniparking</p>
+                </div>
+            </div>
+            <div class="monitor-actions">
+                <span class="monitor-connection" id="monitor-connection">Conectando...</span>
+                <span class="monitor-clock" id="monitor-clock">--:--:--</span>
+                <button type="button" class="monitor-fullscreen" id="btn-monitor-fullscreen">⛶ Pantalla completa</button>
+            </div>
+        </header>
+
+        <section class="monitor-summary" aria-label="Resumen de ocupación">
+            <div class="monitor-summary-title">
+                <span class="live-dot"></span>
+                <div>
+                    <strong>Disponibilidad en vivo</strong>
+                    <small id="monitor-last-update">Actualizando...</small>
+                </div>
+            </div>
+            <div class="monitor-metric free"><span class="metric-label">Libres</span><strong id="monitor-libres">--</strong></div>
+            <div class="monitor-metric busy"><span class="metric-label">Ocupadas</span><strong id="monitor-ocupadas">--</strong></div>
+            <div class="monitor-metric total"><span class="metric-label">Total</span><strong id="monitor-total">33</strong></div>
+        </section>
+
+        <section class="monitor-map-card" aria-label="Mapa de plazas">
+            <div class="monitor-legend">
+                <span><i class="legend-swatch free"></i> Libre</span>
+                <span><i class="legend-swatch busy"></i> Ocupada</span>
+                <span class="monitor-refresh-note">Actualización automática cada 5 segundos</span>
+            </div>
+            <div class="monitor-parqueadero" id="monitor-parqueadero"></div>
+        </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="db.js"></script>
+    <script src="parking-db.js"></script>
+    <script src="monitor.js"></script>
+</body>
+
+</html>

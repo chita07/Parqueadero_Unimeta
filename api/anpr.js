@@ -9,6 +9,24 @@ export const config = {
     }
 };
 
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models';
+// Qwen 3.8 27B es el modelo multimodal documentado actualmente por Groq.
+// Qwen 3.6 se conserva como compatibilidad para cuentas que aún lo exponen.
+// Usar el modelo multimodal vigente; evitar modelos retirados que devuelven
+// 404 y hacen que el flujo caiga innecesariamente al OCR local.
+const VISION_MODELS = ['qwen/qwen3.8-27b'];
+
+async function fetchConTimeout(url, options = {}, timeoutMs = 25000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 export default async function handler(req, res) {
     // Configurar CORS
     res.setHeader('Access-Control-Allow-Credentials', true);
@@ -51,7 +69,7 @@ export default async function handler(req, res) {
         if (groqKey) {
             try {
                 // 1. Obtener lista real de modelos disponibles en la cuenta de Groq
-                const mRes = await fetch('https://api.groq.com/openai/v1/models', {
+                const mRes = await fetchConTimeout(GROQ_MODELS_URL, {
                     headers: { 'Authorization': `Bearer ${groqKey}` }
                 });
                 if (mRes.ok) {
@@ -64,12 +82,15 @@ export default async function handler(req, res) {
                 }
 
                 // 2. Probar visión real con una imagen 1x1 transparente
-                const testBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-                const visionCandidates = ['qwen/qwen3.6-27b', 'llama-3.2-11b-vision-preview', 'llama-3.2-90b-vision-preview', 'qwen/qwen3.8-27b'];
+                // Groq rechaza imágenes menores de 32 px por dimensión.
+                const testBase64 = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJklEQVR4nO3NMQ0AAAwDoPo33arYsQQMkB6LQCAQCAQCgUAg+BIMi1X0pjxKe0gAAAAASUVORK5CYII=';
+                const visionCandidates = VISION_MODELS.filter(model =>
+                    !modelosGroq.length || modelosGroq.includes(model)
+                );
                 
                 for (const vModel of visionCandidates) {
                     try {
-                        const vRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                        const vRes = await fetchConTimeout(GROQ_URL, {
                             method: 'POST',
                             headers: {
                                 'Authorization': `Bearer ${groqKey}`,
@@ -166,17 +187,11 @@ Si la matrícula no es visible ni identificable, responde:
         // Ejecutar Groq Vision API probando los modelos de visión activos
         if (groqKey) {
             try {
-                const groqModels = [
-                    'qwen/qwen3.6-27b',
-                    'qwen/qwen3.8-27b',
-                    'llama-3.2-11b-vision-preview',
-                    'llama-3.2-90b-vision-preview'
-                ];
-                const groqUrl = 'https://api.groq.com/openai/v1/chat/completions';
+                const groqModels = VISION_MODELS;
 
                 for (const model of groqModels) {
                     try {
-                        const gRes = await fetch(groqUrl, {
+                        const gRes = await fetchConTimeout(GROQ_URL, {
                             method: 'POST',
                             headers: {
                                 'Authorization': `Bearer ${groqKey}`,

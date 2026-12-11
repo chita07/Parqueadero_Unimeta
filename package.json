@@ -4,7 +4,8 @@
   "description": "Sistema Inteligente de Parqueadero Unimeta con Control de Acceso ANPR",
   "type": "module",
   "scripts": {
-    "start": "serve ."
+    "start": "node server.js",
+    "dev": "node server.js"
   },
   "keywords": [
     "anpr",

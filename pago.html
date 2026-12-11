@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 
 <head>
@@ -59,7 +59,7 @@
                 <span>Ingresa solo tu placa para recuperar tus datos.</span>
                 <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
                     <input type="text" id="placa-recurrente" maxlength="7" placeholder="Ej: ABC123" style="flex:1;min-width:180px;padding:11px;border:1px solid #A7F3D0;border-radius:8px;text-transform:uppercase;">
-                    <button type="button" onclick="registrarReingresoPorPlaca()" style="background:#15803D;color:white;border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor:pointer;">Continuar con mis datos</button>
+                    <button type="button" onclick="registrarReingresoPorPlaca()" class="btn-recurrente">Continuar con mis datos</button>
                 </div>
             </div>
         </section>
@@ -224,9 +224,9 @@
                     </div>
                 </div>
 
-                <button class="btn-ver-mapa" onclick="verMiEspacio()" style="width:100%;background:linear-gradient(135deg,#FFCD1C,#FFB300);color:#333;border:none;padding:14px;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;margin-bottom:10px;transition:all 0.2s;">📍 Ver mi espacio en el mapa</button>
-                <button class="btn-ver-mapa" onclick="imprimirTicketEntrada()" style="width:100%;background:#E30614;color:white;border:none;padding:14px;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;margin-bottom:10px;">Imprimir ticket de entrada</button>
-                <button class="btn-descargar-comprobante" id="btn-descargar-voucher" onclick="descargarComprobante()" style="width:100%;background:#ffffff;color:#1e293b;border:2px solid #e2e8f0;padding:12px;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:8px;transition:all 0.2s;">📥 Descargar ticket de entrada (PNG)</button>
+                <button class="btn-conf-mapa" onclick="verMiEspacio()">📍 Ver mi espacio en el mapa</button>
+                <button class="btn-conf-imprimir" onclick="imprimirTicketEntrada()">🖨 Imprimir ticket de entrada</button>
+                <button class="btn-conf-descargar" id="btn-descargar-voucher" onclick="descargarComprobante()">📥 Descargar ticket de entrada (PNG)</button>
                 <button class="btn-volver" onclick="location.href='index.html'">Volver al Inicio</button>
             </div>
         </section>

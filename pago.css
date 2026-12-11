@@ -575,7 +575,9 @@ footer p {
 
 /* ===== Responsive ===== */
 @media (max-width: 768px) {
-    html, body {
+
+    html,
+    body {
         overflow-x: hidden;
         width: 100%;
         max-width: 100vw;
@@ -669,7 +671,7 @@ footer p {
     border-color: #ccc;
 }
 
-.jornada-option input[type="radio"]:checked + .jornada-card {
+.jornada-option input[type="radio"]:checked+.jornada-card {
     border-color: #E30614;
     background: rgba(227, 6, 20, 0.04);
     box-shadow: 0 0 0 3px rgba(227, 6, 20, 0.08);
@@ -768,13 +770,25 @@ footer p {
 }
 
 @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
 }
 
 @keyframes scaleIn {
-    from { opacity: 0; transform: scale(0.9); }
-    to { opacity: 1; transform: scale(1); }
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
 }
 
 .custom-dialog-icon {
@@ -875,8 +889,13 @@ footer p {
 }
 
 @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
 }
 
 .pago-progress-track {
@@ -900,4 +919,81 @@ footer p {
     background: #f8fafc !important;
     border-color: #cbd5e1 !important;
     transform: translateY(-1px);
-}
+}
+
+
+/* ===== Botones Diseñados Paso Pago y Confirmación ===== */
+.btn-recurrente {
+    background: #15803D;
+    color: white;
+    border: 0;
+    border-radius: 8px;
+    padding: 11px 18px;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(21, 128, 61, 0.25);
+}
+
+.btn-recurrente:hover {
+    background: #166534;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(21, 128, 61, 0.35);
+}
+
+.btn-conf-mapa,
+.btn-conf-imprimir,
+.btn-conf-descargar {
+    width: 100%;
+    border: none;
+    padding: 14px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-bottom: 10px;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.btn-conf-mapa {
+    background: linear-gradient(135deg, #FFCD1C, #FFB300);
+    color: #1e293b;
+    box-shadow: 0 4px 12px rgba(255, 179, 0, 0.25);
+}
+
+.btn-conf-mapa:hover {
+    background: linear-gradient(135deg, #FFB300, #E09C00);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(255, 179, 0, 0.35);
+}
+
+.btn-conf-imprimir {
+    background: #E30614;
+    color: white;
+    box-shadow: 0 4px 12px rgba(227, 6, 20, 0.25);
+}
+
+.btn-conf-imprimir:hover {
+    background: #c00512;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(227, 6, 20, 0.35);
+}
+
+.btn-conf-descargar {
+    background: #ffffff;
+    color: #1e293b;
+    border: 2px solid #e2e8f0;
+    font-size: 14px;
+}
+
+.btn-conf-descargar:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
+}
